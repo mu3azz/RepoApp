@@ -3,35 +3,28 @@ package com.mu3az.reposapp.ui.screens.gitHubRepositoriesScreen
 import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import com.mu3az.reposapp.ui.screens.gitHubRepositoriesScreen.components.RepositoriesItem
-import androidx.compose.foundation.lazy.items
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.mu3az.reposapp.data.data_source.remote.Retrofit.Model.RepositoryDataModel
-import com.mu3az.reposapp.data.data_source.remote.Retrofit.provideGitHubRetrofit
-import com.mu3az.reposapp.mapper.ToReposUIModel
-import com.mu3az.reposapp.ui.models.RepositoryUIModel
+import com.mu3az.reposapp.ui.screens.gitHubRepositoriesScreen.components.RepositoriesItem
 import com.mu3az.reposapp.ui.screens.gitHubRepositoriesScreen.components.RepositoryItemLoading
+import com.mu3az.reposapp.ui.screens.gitHubRepositoriesScreen.viewModel.ReposUiState
 import com.mu3az.reposapp.ui.screens.gitHubRepositoriesScreen.viewModel.RepositoryListViewModel
+import com.mu3az.reposapp.ui.screens.networkErrorScreen.NetworkErrorContent
 
 @Composable
 fun GitHubRepositoriessScreen(
     modifier: Modifier = Modifier,
-
     onClickRepo: (String) -> Unit,
 ) {
-    GitHubRepoContent(onClickRepo = onClickRepo)
+    GitHubRepoContent(modifier = modifier, onClickRepo = onClickRepo)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -40,51 +33,56 @@ private fun GitHubRepoContent(
     modifier: Modifier = Modifier,
     onClickRepo: (String) -> Unit,
 ) {
-    var repos by remember { mutableStateOf< List<RepositoryUIModel>>(emptyList()) }
-    val viewModel : RepositoryListViewModel= viewModel()
+    val viewModel: RepositoryListViewModel = viewModel()
+    val uiState by viewModel.uiState.collectAsState()
 
-    LaunchedEffect(Unit) {
-//        try {
-//            val response = provideGitHubRetrofit().getRepositories()
-//            if (response.isSuccessful) {
-//                repos = response.body()
-//            }
-//            repos = viewModel.fetchRepos()
-//        } catch (e: Exception) {
-//            e.printStackTrace()
-//        }
-        repos=viewModel.fetchRepos()
-
-    }
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(text = "Repositories") },
-                navigationIcon = {
+    when (val state = uiState) {
+        is ReposUiState.Loading -> {
+            Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = { Text(text = "Repositories") }
+                    )
                 }
+            ) { innerPadding ->
+                LazyColumn(modifier = modifier.padding(innerPadding)) {
+                    items(10) {
+                        RepositoryItemLoading()
+                    }
+                }
+            }
+        }
+
+        is ReposUiState.Error -> {
+            NetworkErrorContent(
+                errorMessage = state.message,
+                onRetry = { viewModel.loadRepos() }
             )
         }
-    ) { innerPadding ->
 
-        LazyColumn(modifier = Modifier.padding(innerPadding)) {
-            if (repos.isEmpty()) {
-                items(10) {
-                    RepositoryItemLoading()
+        is ReposUiState.Success -> {
+            Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = { Text(text = "Repositories") }
+                    )
                 }
-            } else {
-                repos.let { reposList ->
-                    items(items = reposList) { repo ->
-                        val incodedImage = Uri.encode(repo.avatarRes)
-
+            ) { innerPadding ->
+                LazyColumn(modifier = modifier.padding(innerPadding)) {
+                    items(items = state.repos, key = { it.id }) { repo ->
                         RepositoriesItem(
-                            repo,
+                            repo = repo,
                             onClickRepo = {
+                                val encodedName = Uri.encode(repo.name)
                                 val encodedImageUrl = Uri.encode(repo.avatarRes)
-                                val encodedDescription = Uri.encode(repo.description ?: "")
-                                val encodedLanguage = Uri.encode(repo.language ?: "Unknown")
+                                val safeDescription = if (repo.description.isBlank()) "No description provided" else repo.description
+                                val encodedDescription = Uri.encode(safeDescription)
+                                val safeLanguage = if (repo.language.isBlank()) "Unknown" else repo.language
+                                val encodedLanguage = Uri.encode(safeLanguage)
+                                val encodedOwner = Uri.encode(repo.owner)
 
                                 onClickRepo(
-                                    "/${repo.name}/$encodedImageUrl/${repo.stars}/$encodedLanguage/${repo.forks}/$encodedDescription/${repo.owner}"
+                                    "/$encodedName/$encodedImageUrl/${repo.stars}/$encodedLanguage/${repo.forks}/$encodedDescription/$encodedOwner"
                                 )
                             }
                         )
@@ -92,6 +90,5 @@ private fun GitHubRepoContent(
                 }
             }
         }
-
     }
 }

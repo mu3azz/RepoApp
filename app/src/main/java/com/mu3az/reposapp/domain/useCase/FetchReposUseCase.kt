@@ -4,10 +4,9 @@ import com.mu3az.reposapp.domain.model.RepositoryDomainModel
 import com.mu3az.reposapp.domain.repositorys.ReposRepository
 
 class FetchReposUseCase(
-    private val reposRepositorys: ReposRepository,
+    private val reposRepository: ReposRepository,
 ) {
     suspend operator fun invoke(): List<RepositoryDomainModel> {
-
-        return reposRepositorys.feachRepos()
+        return reposRepository.fetchRepos()
     }
 }
